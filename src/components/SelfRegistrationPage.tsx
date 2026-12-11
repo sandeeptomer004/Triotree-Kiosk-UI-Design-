@@ -24,6 +24,7 @@ import { ServiceIcon } from './ServiceIcons';
 interface SelfRegistrationPageProps {
   language: LanguageCode;
   patients: PatientRecord[];
+  activePatient?: PatientRecord | null;
   onBackHome: () => void;
   onEndSession?: () => void;
   onLoginPatient?: (uhid: string) => void;
@@ -105,6 +106,7 @@ const FIELD_LABELS: Record<TextFieldKey, string> = {
 export function SelfRegistrationPage({
   language,
   patients,
+  activePatient,
   onBackHome,
   onEndSession,
   onLoginPatient,
@@ -550,23 +552,34 @@ export function SelfRegistrationPage({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              handleResetSession();
-              if (onEndSession) {
-                onEndSession();
-              } else {
-                onBackHome();
-              }
-            }}
-            className="w-full py-2.5 px-4 rounded-xl bg-light-error/90 hover:bg-light-error text-white font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              logout
-            </span>
-            <span>End Session</span>
-          </button>
+          {activePatient || confirmedPatient ? (
+            <button
+              type="button"
+              onClick={() => {
+                handleResetSession();
+                if (onEndSession) {
+                  onEndSession();
+                } else {
+                  onBackHome();
+                }
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-light-error/90 hover:bg-light-error text-white font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                logout
+              </span>
+              <span>End Session</span>
+            </button>
+          ) : (
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3.5 py-2.5 text-center">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-white/75 block">
+                NO ACTIVE SESSION
+              </span>
+              <span className="font-body text-[11px] text-white/85 block mt-0.5">
+                Verify mobile OTP or ABHA QR to begin
+              </span>
+            </div>
+          )}
         </div>
       </aside>
 

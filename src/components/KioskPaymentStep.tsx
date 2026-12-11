@@ -14,10 +14,13 @@ import {
 
 interface KioskPaymentStepProps {
   amount: number;
-  doctor: Doctor;
+  doctor?: Doctor;
   patient: PatientRecord;
-  dateLabel: string;
-  slotTime: string;
+  dateLabel?: string;
+  slotTime?: string;
+  summaryLabel?: string;
+  summarySubtitle?: string;
+  backLabel?: string;
   paymentMethod: PaymentMethod;
   onChangePaymentMethod: (method: PaymentMethod) => void;
   onPaymentSuccess: (receipt: PaymentReceipt) => void;
@@ -37,6 +40,9 @@ export function KioskPaymentStep({
   patient,
   dateLabel,
   slotTime,
+  summaryLabel,
+  summarySubtitle,
+  backLabel = 'Change Slot',
   paymentMethod,
   onChangePaymentMethod,
   onPaymentSuccess,
@@ -67,14 +73,15 @@ export function KioskPaymentStep({
     return () => window.clearInterval(timer);
   }, [paymentMethod, processingState]);
 
+  const upiTargetName = doctor?.name || summaryLabel || 'TrioTree Hospital';
   const upiPayload = useMemo(
     () =>
       buildUpiPayload({
         amount,
-        doctorName: doctor.name,
+        doctorName: upiTargetName,
         patientUhid: patient.uhid,
       }),
-    [amount, doctor.name, patient.uhid]
+    [amount, upiTargetName, patient.uhid]
   );
 
   const selectedPosCard =
@@ -151,6 +158,11 @@ export function KioskPaymentStep({
     }, 800);
   };
 
+  const bannerMetaText =
+    summaryLabel ||
+    [dateLabel, slotTime].filter(Boolean).join(' · ') ||
+    patient.uhid;
+
   return (
     <div className="flex flex-col gap-5">
       {/* Branded Secure Checkout Banner */}
@@ -173,15 +185,16 @@ export function KioskPaymentStep({
               <span className="font-mono text-[11px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-white/95">
                 SECURE KIOSK PAYMENT
               </span>
-              <span className="font-mono text-[11px] text-white/80">
-                · {dateLabel} · {slotTime}
+              <span className="font-mono text-[11px] text-white/80 truncate">
+                · {bannerMetaText}
               </span>
             </div>
-            <h3 className="font-headline text-headline-md text-white mt-0.5 leading-tight">
-              Confirm &amp; Pay ₹{amount}
+            <h3 className="font-headline text-headline-md text-white mt-0.5 leading-tight tabular-nums">
+              Confirm &amp; Pay ₹{amount.toLocaleString('en-IN')}
             </h3>
             <p className="font-body text-label-lg text-white/85 mt-0.5 truncate">
-              Pay via UPI QR or Credit / Debit Card for instant OPD token confirmation.
+              {summarySubtitle ||
+                'Pay via UPI QR or Credit / Debit Card for instant confirmation & receipt.'}
             </p>
           </div>
         </div>
@@ -195,7 +208,7 @@ export function KioskPaymentStep({
           <span className="material-symbols-outlined text-title-md brand-text" aria-hidden="true">
             arrow_back
           </span>
-          <span>Change Slot</span>
+          <span>{backLabel}</span>
         </button>
       </div>
 

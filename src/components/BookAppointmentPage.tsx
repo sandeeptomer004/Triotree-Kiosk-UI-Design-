@@ -448,23 +448,39 @@ export function BookAppointmentPage({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              handleResetBooking();
-              if (onEndSession) {
-                onEndSession();
-              } else {
-                onBackHome();
-              }
-            }}
-            className="w-full py-2.5 px-4 rounded-xl bg-light-error/90 hover:bg-light-error text-white font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
-          >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-              logout
-            </span>
-            <span>End Session</span>
-          </button>
+          {activePatient ? (
+            <button
+              type="button"
+              onClick={() => {
+                handleResetBooking();
+                if (onEndSession) {
+                  onEndSession();
+                } else {
+                  onBackHome();
+                }
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-light-error/90 hover:bg-light-error text-white font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                logout
+              </span>
+              <span>End Session</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setPendingProceedToPayment(false);
+                setShowLoginModal(true);
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-white/90 text-light-on-surface font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
+            >
+              <span className="material-symbols-outlined text-title-md brand-text" aria-hidden="true">
+                login
+              </span>
+              <span>Patient Login</span>
+            </button>
+          )}
         </div>
       </aside>
 

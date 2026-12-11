@@ -2,8 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AiHealthScanModal } from './components/AiHealthScanModal';
 import { BookAppointmentPage } from './components/BookAppointmentPage';
 import { HelpModal } from './components/HelpModal';
+import { KioskQuickLoginModal } from './components/KioskQuickLoginModal';
+import { DoctorsDirectoryPage } from './components/pages/DoctorsDirectoryPage';
+import { IpServicesPage } from './components/pages/IpServicesPage';
+import { OrderBillingPage } from './components/pages/OrderBillingPage';
+import { PackagesAndBrochurePage } from './components/pages/PackagesAndBrochurePage';
+import { RecordsAndBillsPage } from './components/pages/RecordsAndBillsPage';
+import { VisitAndDeskPage } from './components/pages/VisitAndDeskPage';
 import { SelfRegistrationPage } from './components/SelfRegistrationPage';
-import { ServiceModal } from './components/ServiceModal';
 import {
   AiScannerFaceIcon,
   DirectoryHeaderIcon,
@@ -64,13 +70,13 @@ export default function App() {
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
   const [liveTime, setLiveTime] = useState<string>(() => formatKioskTime(new Date()));
 
-  const [activePage, setActivePage] = useState<'home' | 'self-registration' | 'book-appointment'>('home');
-  const [pageHistory, setPageHistory] = useState<Array<'home' | 'self-registration' | 'book-appointment'>>([]);
-  const [activeService, setActiveService] = useState<ServiceId | null>(null);
+  const [activePage, setActivePage] = useState<'home' | ServiceId>('home');
+  const [pageHistory, setPageHistory] = useState<Array<'home' | ServiceId>>([]);
   const [activePatientUhid, setActivePatientUhid] = useState<string | null>(() =>
     loadStored<string | null>('tt_kiosk_active_patient', null)
   );
   const [preselectedDoctorId, setPreselectedDoctorId] = useState<string | null>(null);
+  const [showGlobalLogin, setShowGlobalLogin] = useState(false);
   const [showAiScan, setShowAiScan] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
@@ -159,16 +165,17 @@ export default function App() {
 
   const t = TRANSLATIONS[language];
 
-  const navigateToPage = (nextPage: 'home' | 'self-registration' | 'book-appointment') => {
+  const navigateToPage = (nextPage: 'home' | ServiceId) => {
     setPageHistory((prev) => (activePage !== nextPage ? [...prev, activePage] : prev));
     setActivePage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const navigateHome = () => {
-    setActiveService(null);
     setPreselectedDoctorId(null);
     setPageHistory([]);
     setActivePage('home');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const activeLoggedInPatient = activePatientUhid
@@ -177,7 +184,6 @@ export default function App() {
 
   const handleEndSession = () => {
     setActivePatientUhid(null);
-    setActiveService(null);
     setPreselectedDoctorId(null);
     setPageHistory([]);
     setActivePage('home');
@@ -193,32 +199,29 @@ export default function App() {
     const previousPage = pageHistory[pageHistory.length - 1];
     setPageHistory((prev) => prev.slice(0, -1));
     setActivePage(previousPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectService = (id: ServiceId, doctorId?: string, patientUhid?: string) => {
     if (patientUhid) {
       setActivePatientUhid(patientUhid);
     }
-    if (id === 'self-registration') {
-      setActiveService(null);
-      setPreselectedDoctorId(null);
-      navigateToPage('self-registration');
-      return;
-    }
-    if (id === 'book-appointment') {
-      setActiveService(null);
-      setPreselectedDoctorId(doctorId || null);
-      navigateToPage('book-appointment');
-      return;
-    }
-    setActivePage('home');
     setPreselectedDoctorId(doctorId || null);
-    setActiveService(id);
+    navigateToPage(id);
   };
 
   const handleRegisterPatient = (patient: PatientRecord) => {
     setPatients((prev) => [patient, ...prev]);
     setActivePatientUhid(patient.uhid);
+  };
+
+  const handlePatientLoginSuccess = (patient: PatientRecord, isNew?: boolean) => {
+    if (isNew) {
+      setPatients((prev) => [patient, ...prev]);
+    }
+    setActivePatientUhid(patient.uhid);
+    setShowGlobalLogin(false);
+    showToast(`Session started for ${patient.name} (${patient.uhid})`);
   };
 
   const handleBookAppointment = (apt: AppointmentRecord, token: QueueToken) => {
@@ -335,20 +338,23 @@ export default function App() {
     }
   };
 
-  const handleEnrollPlanOrPackage = (title: string, price: number) => {
-    const firstPatient = patients[0];
-    if (!firstPatient) return;
+  const handleEnrollPlanOrPackage = (
+    title: string,
+    price: number,
+    patient: PatientRecord,
+    paymentMethodLabel: string
+  ) => {
     const newBill: OpBillRecord = {
       billNo: `PKG-2026-${Math.floor(1000 + Math.random() * 8999)}`,
-      uhid: firstPatient.uhid,
-      patientName: firstPatient.name,
+      uhid: patient.uhid,
+      patientName: patient.name,
       date: 'Just now',
       department: 'Preventive Care',
       doctorName: 'Wellness Desk',
       items: [{ description: title, qty: 1, rate: price }],
       discount: 0,
       paidAmount: price,
-      paymentMode: 'Kiosk Booking',
+      paymentMode: paymentMethodLabel || 'Kiosk Payment',
     };
     setOpBills((prev) => [newBill, ...prev]);
   };
@@ -388,7 +394,7 @@ export default function App() {
 
           {/* Right: Active Logged-in Patient Pill + Global Theme Switcher + Language + Help */}
           <div className="flex flex-wrap items-center gap-gutter-sm md:gap-gutter-md">
-            {activeLoggedInPatient && (
+            {activeLoggedInPatient ? (
               <div
                 aria-label="Logged in patient"
                 className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-[var(--brand-tint)] border border-[var(--brand-primary)]/35 shadow-2xs"
@@ -423,6 +429,17 @@ export default function App() {
                   <span className="hidden sm:inline">End</span>
                 </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowGlobalLogin(true)}
+                className="inline-flex items-center gap-1.5 px-gutter-md py-gutter-sm rounded-full bg-[var(--brand-tint)] border border-[var(--brand-primary)]/35 brand-text font-label text-label-lg hover:bg-[var(--brand-tint-strong)] cursor-pointer transition-colors"
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  login
+                </span>
+                <span className="hidden sm:inline">Patient Login</span>
+              </button>
             )}
 
             {/* Global Color Theme Switcher */}
@@ -559,11 +576,12 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Full-Width Split Shell or Dedicated Kiosk Pages */}
+      {/* Main Full-Width Split Shell or Dedicated Full-Screen Kiosk Pages (All 15 Services) */}
       {activePage === 'self-registration' ? (
         <SelfRegistrationPage
           language={language}
           patients={patients}
+          activePatient={activeLoggedInPatient}
           onBackHome={navigateHome}
           onEndSession={handleEndSession}
           onLoginPatient={(uhid) => setActivePatientUhid(uhid)}
@@ -588,6 +606,100 @@ export default function App() {
           onRegisterPatient={handleRegisterPatient}
           onBookAppointment={handleBookAppointment}
           onContinueToService={(serviceId) => handleSelectService(serviceId)}
+          onNotify={showToast}
+        />
+      ) : activePage === 'doctors-directory' ? (
+        <DoctorsDirectoryPage
+          doctors={INITIAL_DOCTORS}
+          activePatient={activeLoggedInPatient}
+          onBack={handleGoBack}
+          onHome={navigateHome}
+          onEndSession={handleEndSession}
+          onRequestLogin={() => setShowGlobalLogin(true)}
+          onBookDoctor={(doctorId) => handleSelectService('book-appointment', doctorId)}
+        />
+      ) : activePage === 'ip-deposit' || activePage === 'ip-settlement' ? (
+        <IpServicesPage
+          key={activePage}
+          mode={activePage}
+          patients={patients}
+          activePatient={activeLoggedInPatient}
+          ipAccounts={ipAccounts}
+          onLoginSuccess={handlePatientLoginSuccess}
+          onIpDeposit={handleIpDeposit}
+          onIpSettle={handleIpSettle}
+          onBack={handleGoBack}
+          onHome={navigateHome}
+          onEndSession={handleEndSession}
+          onRequestLogin={() => setShowGlobalLogin(true)}
+          onNotify={showToast}
+        />
+      ) : activePage === 'print-op-bills' || activePage === 'reports' ? (
+        <RecordsAndBillsPage
+          key={activePage}
+          mode={activePage}
+          patients={patients}
+          activePatient={activeLoggedInPatient}
+          opBills={opBills}
+          reports={INITIAL_REPORTS}
+          onLoginSuccess={handlePatientLoginSuccess}
+          onSwitchToBooking={() => handleSelectService('book-appointment')}
+          onBack={handleGoBack}
+          onHome={navigateHome}
+          onEndSession={handleEndSession}
+          onRequestLogin={() => setShowGlobalLogin(true)}
+          onNotify={showToast}
+        />
+      ) : activePage === 'physician-order-billing' ||
+        activePage === 'consultation-billing' ||
+        activePage === 'consumable-billing' ? (
+        <OrderBillingPage
+          key={activePage}
+          mode={activePage}
+          patients={patients}
+          activePatient={activeLoggedInPatient}
+          pendingOrders={pendingOrders}
+          onLoginSuccess={handlePatientLoginSuccess}
+          onPayOrder={handlePayOrder}
+          onBack={handleGoBack}
+          onHome={navigateHome}
+          onEndSession={handleEndSession}
+          onRequestLogin={() => setShowGlobalLogin(true)}
+          onNotify={showToast}
+        />
+      ) : activePage === 'self-check-in' ||
+        activePage === 'token-management' ||
+        activePage === 'payer-tagging' ? (
+        <VisitAndDeskPage
+          key={activePage}
+          mode={activePage}
+          patients={patients}
+          activePatient={activeLoggedInPatient}
+          appointments={appointments}
+          queueTokens={queueTokens}
+          onLoginSuccess={handlePatientLoginSuccess}
+          onCheckInAppointment={handleCheckInAppointment}
+          onGenerateWalkInToken={handleGenerateWalkInToken}
+          onUpdatePayer={handleUpdatePayer}
+          onSwitchToBooking={() => handleSelectService('book-appointment')}
+          onBack={handleGoBack}
+          onHome={navigateHome}
+          onEndSession={handleEndSession}
+          onRequestLogin={() => setShowGlobalLogin(true)}
+          onNotify={showToast}
+        />
+      ) : activePage === 'health-checkup-brochure' || activePage === 'package-and-plan' ? (
+        <PackagesAndBrochurePage
+          key={activePage}
+          mode={activePage}
+          patients={patients}
+          activePatient={activeLoggedInPatient}
+          onLoginSuccess={handlePatientLoginSuccess}
+          onEnrollPlanOrPackage={handleEnrollPlanOrPackage}
+          onBack={handleGoBack}
+          onHome={navigateHome}
+          onEndSession={handleEndSession}
+          onRequestLogin={() => setShowGlobalLogin(true)}
           onNotify={showToast}
         />
       ) : (
@@ -950,33 +1062,13 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Active Service Modal */}
-      {activeService && (
-        <ServiceModal
-          serviceId={activeService}
-          language={language}
-          preselectedDoctorId={preselectedDoctorId}
-          activePatient={activeLoggedInPatient}
+      {/* Global Patient Login Modal (when user explicitly taps Patient Login) */}
+      {showGlobalLogin && (
+        <KioskQuickLoginModal
           patients={patients}
-          doctors={INITIAL_DOCTORS}
-          appointments={appointments}
-          opBills={opBills}
-          reports={INITIAL_REPORTS}
-          ipAccounts={ipAccounts}
-          pendingOrders={pendingOrders}
-          queueTokens={queueTokens}
-          onClose={() => setActiveService(null)}
-          onEndSession={handleEndSession}
-          onSwitchService={handleSelectService}
-          onRegisterPatient={handleRegisterPatient}
-          onBookAppointment={handleBookAppointment}
-          onCheckInAppointment={handleCheckInAppointment}
-          onGenerateWalkInToken={handleGenerateWalkInToken}
-          onUpdatePayer={handleUpdatePayer}
-          onIpDeposit={handleIpDeposit}
-          onIpSettle={handleIpSettle}
-          onPayOrder={handlePayOrder}
-          onEnrollPlanOrPackage={handleEnrollPlanOrPackage}
+          contextLabel="Sign in to start your kiosk session"
+          onLoginSuccess={handlePatientLoginSuccess}
+          onClose={() => setShowGlobalLogin(false)}
           onNotify={showToast}
         />
       )}
