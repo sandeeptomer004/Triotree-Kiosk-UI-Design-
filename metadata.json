@@ -1,0 +1,6 @@
+{
+  "name": "TrioTree Kiosk — Self Service Healthcare",
+  "description": "Interactive self-service hospital kiosk for patient registration, appointments, check-in, billing, reports, and contactless AI health screening.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
