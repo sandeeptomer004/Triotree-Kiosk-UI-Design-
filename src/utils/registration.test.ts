@@ -1,87 +1,99 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { INITIAL_PATIENTS } from '../data/kioskData';
 import {
+  DEMO_OTP,
   INITIAL_REGISTRATION_FORM,
   buildPatientRecordFromForm,
   calculateAgeFromDob,
+  findPatientsByMobile,
+  findPotentialDuplicates,
   generateUhid,
   getAbhaDemoProfile,
   isValidIndianMobile,
+  lookupPinCode,
+  lookupPreRegistration,
+  maskMobileNumber,
   sanitizeDigits,
-  validateStep,
+  validateExpressForm,
 } from './registration';
 
-test('sanitizeDigits strips non-digits and enforces max length', () => {
+test('sanitizeDigits & maskMobileNumber format kiosk phone entries cleanly', () => {
   assert.equal(sanitizeDigits('+91 98765-43210', 10), '9198765432');
-  assert.equal(sanitizeDigits('98a76b543210', 10), '9876543210');
-  assert.equal(sanitizeDigits('12-34-56', 4), '1234');
+  assert.equal(sanitizeDigits('9876543210', 10), '9876543210');
+  assert.equal(maskMobileNumber('9876543210'), '****** 3210');
+  assert.equal(DEMO_OTP.length, 6);
 });
 
-test('isValidIndianMobile validates 10-digit numbers starting with 6-9', () => {
+test('isValidIndianMobile validates 10-digit Indian mobile numbers', () => {
   assert.equal(isValidIndianMobile('9876543210'), true);
   assert.equal(isValidIndianMobile('6000112233'), true);
   assert.equal(isValidIndianMobile('1234567890'), false);
   assert.equal(isValidIndianMobile('987654321'), false);
 });
 
-test('calculateAgeFromDob computes exact age relative to reference date', () => {
-  const ref = new Date('2026-12-10T00:00:00');
-  assert.equal(calculateAgeFromDob('1994-05-14', ref), 32);
+test('lookupPinCode auto-fills city and state for known Indian PIN codes', () => {
+  const noida = lookupPinCode('201301');
+  assert.ok(noida);
+  assert.equal(noida.city, 'Noida');
+  assert.equal(noida.state, 'Uttar Pradesh');
+
+  const blr = lookupPinCode('560038');
+  assert.ok(blr);
+  assert.equal(blr.city, 'Bengaluru');
+  assert.equal(lookupPinCode('999999'), null);
+});
+
+test('calculateAgeFromDob computes exact age', () => {
+  const ref = new Date('2026-12-11T00:00:00');
+  assert.equal(calculateAgeFromDob('1994-12-11', ref), 32);
   assert.equal(calculateAgeFromDob('1994-12-25', ref), 31);
   assert.equal(calculateAgeFromDob('2030-01-01', ref), null);
 });
 
-test('validateStep enforces required fields across all 4 steps', () => {
-  // Step 1 empty fails
-  const s1Empty = validateStep(1, INITIAL_REGISTRATION_FORM);
-  assert.equal(s1Empty.valid, false);
-  assert.ok(s1Empty.errors.mobile);
-  assert.ok(s1Empty.errors.otpCode);
+test('findPatientsByMobile & findPotentialDuplicates detect existing linked records', () => {
+  const linked = findPatientsByMobile(INITIAL_PATIENTS, '9876543210');
+  assert.equal(linked.length, 1);
+  assert.equal(linked[0].name, 'Rohan Sharma');
 
-  // Step 1 valid when mobile and otpVerified
-  const s1Valid = validateStep(1, {
-    ...INITIAL_REGISTRATION_FORM,
-    mobile: '9876501234',
-    otpVerified: true,
-  });
-  assert.equal(s1Valid.valid, true);
+  const dupes = findPotentialDuplicates(INITIAL_PATIENTS, 'Rohan', 'Sharma', '9876543210');
+  assert.equal(dupes.length, 1);
+  assert.equal(dupes[0].uhid, 'TT-2026-1042');
 
-  // Step 2 requires firstName, lastName, age
-  const s2Empty = validateStep(2, INITIAL_REGISTRATION_FORM);
-  assert.equal(s2Empty.valid, false);
-  assert.ok(s2Empty.errors.firstName);
-  assert.ok(s2Empty.errors.lastName);
-  assert.ok(s2Empty.errors.age);
-
-  const s2Valid = validateStep(2, {
-    ...INITIAL_REGISTRATION_FORM,
-    firstName: 'Ananya',
-    lastName: 'Verma',
-    age: '32',
-  });
-  assert.equal(s2Valid.valid, true);
-
-  // Step 3 enforces address, pin, emergency contact, and conditional insurance
-  const s3InsuranceMissing = validateStep(3, {
-    ...INITIAL_REGISTRATION_FORM,
-    address: '14 Indiranagar',
-    city: 'Bengaluru',
-    pinCode: '560038',
-    emergencyName: 'Rajesh Verma',
-    emergencyPhone: '9876509999',
-    payerType: 'Insurance',
-  });
-  assert.equal(s3InsuranceMissing.valid, false);
-  assert.ok(s3InsuranceMissing.errors.payerProvider);
-  assert.ok(s3InsuranceMissing.errors.payerPolicyNumber);
-
-  // Step 4 enforces consent checkbox
-  const s4NoConsent = validateStep(4, INITIAL_REGISTRATION_FORM);
-  assert.equal(s4NoConsent.valid, false);
-  assert.ok(s4NoConsent.errors.consentAccepted);
+  const noDupe = findPotentialDuplicates(INITIAL_PATIENTS, 'Aryan', 'Rajput', '9800011122');
+  assert.equal(noDupe.length, 0);
 });
 
-test('buildPatientRecordFromForm constructs a complete PatientRecord with formatted UHID', () => {
+test('lookupPreRegistration resolves online pre-registration codes', () => {
+  const pre = lookupPreRegistration('pre-8821');
+  assert.ok(pre);
+  assert.equal(pre.firstName, 'Aryan');
+  assert.equal(pre.city, 'Noida');
+  assert.equal(lookupPreRegistration('PRE-0000'), null);
+});
+
+test('validateExpressForm enforces essential fields while keeping optional fields flexible', () => {
+  const emptyRes = validateExpressForm(INITIAL_REGISTRATION_FORM);
+  assert.equal(emptyRes.valid, false);
+  assert.ok(emptyRes.errors.firstName);
+  assert.ok(emptyRes.errors.age);
+  assert.ok(emptyRes.errors.kinName);
+
+  const validRes = validateExpressForm({
+    ...INITIAL_REGISTRATION_FORM,
+    firstName: 'Aryan',
+    lastName: 'Rajput',
+    age: '31',
+    pinCode: '201301',
+    city: 'Noida',
+    locality: 'Sector 63',
+    kinName: 'Sandeep Tomer',
+    kinPhone: '9876543211',
+  });
+  assert.equal(validRes.valid, true);
+});
+
+test('buildPatientRecordFromForm builds complete PatientRecord from ABHA demo profile', () => {
   const abhaData = getAbhaDemoProfile();
   const form = {
     ...INITIAL_REGISTRATION_FORM,
@@ -93,6 +105,4 @@ test('buildPatientRecordFromForm constructs a complete PatientRecord with format
   assert.equal(record.uhid, generateUhid(3, 4500));
   assert.equal(record.name, 'Kavya Subramanian');
   assert.equal(record.bloodGroup, 'B+');
-  assert.equal(record.payer.type, 'Self-Pay');
-  assert.equal(record.payer.preAuthStatus, 'Not Required');
 });

@@ -331,7 +331,7 @@ export default function App() {
       {activePage === 'self-registration' ? (
         <SelfRegistrationPage
           language={language}
-          existingPatientCount={patients.length}
+          patients={patients}
           onBackHome={() => setActivePage('home')}
           onRegisterPatient={handleRegisterPatient}
           onContinueToService={(serviceId) => handleSelectService(serviceId)}
@@ -749,7 +749,7 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed top-20 right-gutter-lg z-[60] flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-lg"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-lg"
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
             check_circle
