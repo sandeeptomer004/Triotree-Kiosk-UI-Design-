@@ -52,6 +52,7 @@ export default function App() {
   const [liveTime, setLiveTime] = useState<string>(() => formatKioskTime(new Date()));
 
   const [activePage, setActivePage] = useState<'home' | 'self-registration' | 'book-appointment'>('home');
+  const [pageHistory, setPageHistory] = useState<Array<'home' | 'self-registration' | 'book-appointment'>>([]);
   const [activeService, setActiveService] = useState<ServiceId | null>(null);
   const [activePatientUhid, setActivePatientUhid] = useState<string | null>(null);
   const [preselectedDoctorId, setPreselectedDoctorId] = useState<string | null>(null);
@@ -117,20 +118,43 @@ export default function App() {
 
   const t = TRANSLATIONS[language];
 
+  const navigateToPage = (nextPage: 'home' | 'self-registration' | 'book-appointment') => {
+    setPageHistory((prev) => (activePage !== nextPage ? [...prev, activePage] : prev));
+    setActivePage(nextPage);
+  };
+
+  const navigateHome = () => {
+    setActiveService(null);
+    setPreselectedDoctorId(null);
+    setPageHistory([]);
+    setActivePage('home');
+  };
+
+  const handleGoBack = () => {
+    setPreselectedDoctorId(null);
+    if (pageHistory.length === 0) {
+      setActivePage('home');
+      return;
+    }
+    const previousPage = pageHistory[pageHistory.length - 1];
+    setPageHistory((prev) => prev.slice(0, -1));
+    setActivePage(previousPage);
+  };
+
   const handleSelectService = (id: ServiceId, doctorId?: string, patientUhid?: string) => {
+    if (patientUhid) {
+      setActivePatientUhid(patientUhid);
+    }
     if (id === 'self-registration') {
       setActiveService(null);
       setPreselectedDoctorId(null);
-      setActivePage('self-registration');
+      navigateToPage('self-registration');
       return;
     }
     if (id === 'book-appointment') {
       setActiveService(null);
       setPreselectedDoctorId(doctorId || null);
-      if (patientUhid) {
-        setActivePatientUhid(patientUhid);
-      }
-      setActivePage('book-appointment');
+      navigateToPage('book-appointment');
       return;
     }
     setActivePage('home');
@@ -140,11 +164,33 @@ export default function App() {
 
   const handleRegisterPatient = (patient: PatientRecord) => {
     setPatients((prev) => [patient, ...prev]);
+    setActivePatientUhid(patient.uhid);
   };
 
   const handleBookAppointment = (apt: AppointmentRecord, token: QueueToken) => {
     setAppointments((prev) => [apt, ...prev]);
     setQueueTokens((prev) => [token, ...prev]);
+    if (apt.paymentStatus === 'Paid' && apt.paidAmount) {
+      const newBill: OpBillRecord = {
+        billNo: apt.transactionId || `OPB-2026-${Math.floor(1000 + Math.random() * 8999)}`,
+        uhid: apt.uhid,
+        patientName: apt.patientName,
+        date: apt.date,
+        department: apt.specialty,
+        doctorName: apt.doctorName,
+        items: [
+          {
+            description: `OPD Consultation (${apt.specialty} · ${apt.timeSlot})`,
+            qty: 1,
+            rate: apt.paidAmount,
+          },
+        ],
+        discount: 0,
+        paidAmount: apt.paidAmount,
+        paymentMode: apt.paymentMethod || 'Kiosk Payment',
+      };
+      setOpBills((prev) => [newBill, ...prev]);
+    }
   };
 
   const handleCheckInAppointment = (aptId: string): QueueToken | null => {
@@ -262,10 +308,7 @@ export default function App() {
           <div className="flex items-center gap-gutter-md">
             <button
               type="button"
-              onClick={() => {
-                setActivePage('home');
-                setActiveService(null);
-              }}
+              onClick={navigateHome}
               aria-label="Return to TrioTree Kiosk Home"
               className="flex items-center gap-gutter-sm text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-lg"
             >
@@ -289,8 +332,43 @@ export default function App() {
             </span>
           </div>
 
-          {/* Right: Language Selector + Help */}
+          {/* Right: Active Logged-in Patient Pill + Language Selector + Help */}
           <div className="flex flex-wrap items-center gap-gutter-sm md:gap-gutter-md">
+            {activePatientUhid && (() => {
+              const loggedIn = patients.find((p) => p.uhid === activePatientUhid);
+              if (!loggedIn) return null;
+              return (
+                <div className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-[var(--brand-tint)] border border-[var(--brand-primary)]/30">
+                  <span className="w-6 h-6 rounded-full brand-bg text-white flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      person
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-1.5 text-label-sm">
+                    <span className="font-headline text-light-on-surface max-w-[120px] truncate">
+                      {loggedIn.name}
+                    </span>
+                    <span className="hidden md:inline font-mono text-[11px] brand-text">
+                      {loggedIn.uhid}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    title="End patient session"
+                    onClick={() => {
+                      setActivePatientUhid(null);
+                      showToast('Patient session cleared.');
+                    }}
+                    className="w-6 h-6 rounded-full hover:bg-white/80 text-light-on-surface-variant hover:text-light-on-surface flex items-center justify-center cursor-pointer"
+                    aria-label="Logout patient"
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
             <div className="relative">
               <select
                 aria-label="Select Kiosk Language"
@@ -343,7 +421,8 @@ export default function App() {
         <SelfRegistrationPage
           language={language}
           patients={patients}
-          onBackHome={() => setActivePage('home')}
+          onBackHome={navigateHome}
+          onLoginPatient={(uhid) => setActivePatientUhid(uhid)}
           onRegisterPatient={handleRegisterPatient}
           onContinueToService={(serviceId, patientUhid) =>
             handleSelectService(serviceId, undefined, patientUhid)
@@ -358,10 +437,8 @@ export default function App() {
           appointments={appointments}
           initialPatientUhid={activePatientUhid}
           preselectedDoctorId={preselectedDoctorId}
-          onBackHome={() => {
-            setPreselectedDoctorId(null);
-            setActivePage('home');
-          }}
+          onBackHome={navigateHome}
+          onGoBack={handleGoBack}
           onBookAppointment={handleBookAppointment}
           onContinueToService={(serviceId) => handleSelectService(serviceId)}
           onNotify={showToast}
@@ -778,7 +855,7 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-lg"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-lg"
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
             check_circle

@@ -110,8 +110,10 @@ export function ServiceModal({
               onClick={onClose}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container font-label text-label-lg text-light-on-surface cursor-pointer"
             >
-              <span className="material-symbols-outlined text-title-md">arrow_back</span>
-              <span>All Services</span>
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                arrow_back
+              </span>
+              <span>Back</span>
             </button>
           </div>
         </div>

@@ -70,6 +70,10 @@ export interface AppointmentRecord {
   timeSlot: string;
   status: 'Confirmed' | 'Checked In' | 'Completed';
   tokenNumber?: string;
+  paidAmount?: number;
+  paymentMethod?: string;
+  transactionId?: string;
+  paymentStatus?: 'Paid' | 'Pending';
 }
 
 export interface OpBillItem {

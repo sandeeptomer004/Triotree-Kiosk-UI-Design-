@@ -1,8 +1,25 @@
 import { AppointmentRecord, Doctor, PatientRecord, QueueToken } from '../data/kioskData';
 
-export type BookingStep = 1 | 2 | 3;
+export type BookingStep = 1 | 2 | 3 | 4;
 export type SpecialtyViewMode = 'card' | 'list';
 export type SlotPeriod = 'Morning' | 'Afternoon' | 'Evening';
+export type PaymentMethod = 'upi' | 'card';
+export type CardEntryMode = 'pos' | 'manual';
+
+export interface CardPaymentInput {
+  cardNumber: string;
+  cardHolder: string;
+  expiry: string; // MM/YY
+  cvv: string;
+}
+
+export interface PaymentReceipt {
+  method: PaymentMethod;
+  methodLabel: string; // e.g. "UPI QR Scan" or "Card •••• 4242"
+  amount: number;
+  transactionId: string;
+  paidAt: string;
+}
 
 export interface SpecialtyMeta {
   name: string;
@@ -292,15 +309,89 @@ export function groupSlotsByPeriod(slots: TimeSlotOption[]): Record<SlotPeriod, 
   };
 }
 
+export function sanitizeCardNumber(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, 16);
+}
+
+export function formatCardNumberDisplay(raw: string): string {
+  const digits = sanitizeCardNumber(raw);
+  return digits.replace(/(.{4})/g, '$1 ').trim();
+}
+
+export function formatCardExpiry(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+export function validateCardPayment(input: CardPaymentInput): {
+  valid: boolean;
+  errors: Record<string, string>;
+} {
+  const errors: Record<string, string> = {};
+  const digits = sanitizeCardNumber(input.cardNumber);
+  if (digits.length !== 16) {
+    errors.cardNumber = 'Enter a valid 16-digit card number.';
+  }
+  if (input.cardHolder.trim().length < 2) {
+    errors.cardHolder = 'Enter cardholder name.';
+  }
+  const expMatch = /^(\d{2})\/(\d{2})$/.exec(input.expiry.trim());
+  if (!expMatch) {
+    errors.expiry = 'Use MM/YY format.';
+  } else {
+    const month = Number(expMatch[1]);
+    if (month < 1 || month > 12) {
+      errors.expiry = 'Month must be 01–12.';
+    }
+  }
+  const cvvDigits = input.cvv.replace(/\D/g, '');
+  if (cvvDigits.length < 3 || cvvDigits.length > 4) {
+    errors.cvv = 'Enter 3 or 4 digit CVV.';
+  }
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
+export function buildUpiPayload(params: {
+  amount: number;
+  doctorName: string;
+  patientUhid: string;
+}): string {
+  const cleanNote = `OPD-${params.patientUhid}-${params.doctorName.replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}`;
+  return `upi://pay?pa=triotree.opd@okaxis&pn=TrioTree%20Hospital&am=${params.amount}&cu=INR&tn=${encodeURIComponent(cleanNote)}`;
+}
+
+export function createPaymentReceipt(params: {
+  method: PaymentMethod;
+  amount: number;
+  cardLast4?: string;
+  cardNetwork?: string;
+  seed?: number;
+}): PaymentReceipt {
+  const rand =
+    params.seed !== undefined ? params.seed : Math.floor(100000 + Math.random() * 899999);
+  const prefix = params.method === 'upi' ? 'UPI' : 'CRD';
+  const last4 = (params.cardLast4 || '4242').slice(-4);
+  const network = params.cardNetwork || 'Card';
+  return {
+    method: params.method,
+    methodLabel: params.method === 'upi' ? 'UPI QR Scan' : `${network} •••• ${last4}`,
+    amount: params.amount,
+    transactionId: `TXN-${prefix}-${rand}`,
+    paidAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  };
+}
+
 export function createConfirmedBooking(params: {
   patient: PatientRecord;
   doctor: Doctor;
   dateLabel: string;
   slot: TimeSlotOption;
   existingAppointmentCount: number;
+  payment?: PaymentReceipt;
   seed?: number;
 }): { appointment: AppointmentRecord; token: QueueToken } {
-  const { patient, doctor, dateLabel, slot, existingAppointmentCount, seed } = params;
+  const { patient, doctor, dateLabel, slot, existingAppointmentCount, payment, seed } = params;
   const num = seed !== undefined ? seed : 5100 + existingAppointmentCount * 7 + Math.floor(Math.random() * 89);
   const aptId = `APT-${num}`;
   const prefix = doctor.specialty.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'OP';
@@ -318,6 +409,10 @@ export function createConfirmedBooking(params: {
     timeSlot: slot.time,
     status: 'Confirmed',
     tokenNumber: tokenNo,
+    paidAmount: payment?.amount ?? doctor.fee,
+    paymentMethod: payment?.methodLabel,
+    transactionId: payment?.transactionId,
+    paymentStatus: payment ? 'Paid' : 'Pending',
   };
 
   const token: QueueToken = {

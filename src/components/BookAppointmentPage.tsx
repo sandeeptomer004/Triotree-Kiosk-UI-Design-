@@ -11,6 +11,8 @@ import {
 import {
   BookingStep,
   DayOption,
+  PaymentMethod,
+  PaymentReceipt,
   SlotPeriod,
   SpecialtyViewMode,
   TimeSlotOption,
@@ -23,6 +25,7 @@ import {
   getSpecialtyMeta,
   groupSlotsByPeriod,
 } from '../utils/appointment';
+import { KioskPaymentStep } from './KioskPaymentStep';
 import { ServiceIcon } from './ServiceIcons';
 
 interface BookAppointmentPageProps {
@@ -33,6 +36,7 @@ interface BookAppointmentPageProps {
   initialPatientUhid?: string | null;
   preselectedDoctorId?: string | null;
   onBackHome: () => void;
+  onGoBack?: () => void;
   onBookAppointment: (apt: AppointmentRecord, token: QueueToken) => void;
   onContinueToService: (serviceId: ServiceId) => void;
   onNotify: (message: string) => void;
@@ -42,6 +46,7 @@ const BOOKING_STEPS: { step: BookingStep; title: string; subtitle: string }[] = 
   { step: 1, title: 'Select Specialty', subtitle: 'Choose department' },
   { step: 2, title: 'Select Doctor', subtitle: 'Pick specialist & OPD' },
   { step: 3, title: 'Date & 10-Min Slot', subtitle: 'Today, tomorrow & more' },
+  { step: 4, title: 'Confirm & Pay', subtitle: 'UPI QR or Card' },
 ];
 
 export function BookAppointmentPage({
@@ -52,6 +57,7 @@ export function BookAppointmentPage({
   initialPatientUhid,
   preselectedDoctorId,
   onBackHome,
+  onGoBack,
   onBookAppointment,
   onContinueToService,
   onNotify,
@@ -88,11 +94,13 @@ export function BookAppointmentPage({
   });
   const [activePeriod, setActivePeriod] = useState<'All' | SlotPeriod>('All');
   const [selectedSlot, setSelectedSlot] = useState<TimeSlotOption | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [confirmedBooking, setConfirmedBooking] = useState<{
     appointment: AppointmentRecord;
     token: QueueToken;
     doctor: Doctor;
     slotEndTime: string;
+    payment: PaymentReceipt;
   } | null>(null);
 
   useEffect(() => {
@@ -203,17 +211,23 @@ export function BookAppointmentPage({
     setSelectedSlot(null);
   };
 
-  const handleConfirmBooking = () => {
+  const handleProceedToPayment = () => {
     if (!activePatient || !selectedDoctor || !selectedSlot) {
       onNotify('Please select specialty, doctor, and a 10-minute time slot.');
       return;
     }
+    setStep(4);
+  };
+
+  const handlePaymentSuccess = (receipt: PaymentReceipt) => {
+    if (!activePatient || !selectedDoctor || !selectedSlot) return;
     const { appointment, token } = createConfirmedBooking({
       patient: activePatient,
       doctor: selectedDoctor,
       dateLabel: selectedDayMeta.label,
       slot: selectedSlot,
       existingAppointmentCount: appointments.length,
+      payment: receipt,
     });
     onBookAppointment(appointment, token);
     setConfirmedBooking({
@@ -221,8 +235,25 @@ export function BookAppointmentPage({
       token,
       doctor: selectedDoctor,
       slotEndTime: selectedSlot.endTime,
+      payment: receipt,
     });
-    onNotify(`Appointment ${appointment.id} confirmed — Token ${token.token}`);
+    onNotify(
+      `Paid ₹${receipt.amount} (${receipt.methodLabel}) — Appointment ${appointment.id} booked!`
+    );
+  };
+
+  const handleStepBack = () => {
+    if (confirmedBooking) {
+      (onGoBack || onBackHome)();
+    } else if (step === 4) {
+      setStep(3);
+    } else if (step === 3) {
+      setStep(2);
+    } else if (step === 2) {
+      setStep(1);
+    } else {
+      (onGoBack || onBackHome)();
+    }
   };
 
   const handleResetBooking = () => {
@@ -231,6 +262,7 @@ export function BookAppointmentPage({
     setSelectedSlot(null);
     setSpecialtySearch('');
     setActivePeriod('All');
+    setPaymentMethod('upi');
     setSelectedDateIso(upcomingDays[0]?.isoDate ?? formatIsoDate(new Date()));
     setConfirmedBooking(null);
     setStep(1);
@@ -259,17 +291,7 @@ export function BookAppointmentPage({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                if (confirmedBooking) {
-                  onBackHome();
-                } else if (step === 3) {
-                  setStep(2);
-                } else if (step === 2) {
-                  setStep(1);
-                } else {
-                  onBackHome();
-                }
-              }}
+              onClick={handleStepBack}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-light-surface-container-lowest/15 hover:bg-light-surface-container-lowest/25 border border-light-on-primary/25 text-light-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -312,7 +334,8 @@ export function BookAppointmentPage({
                 confirmedBooking === null &&
                 (item.step === 1 ||
                   (item.step === 2 && Boolean(selectedSpecialty)) ||
-                  (item.step === 3 && Boolean(selectedDoctor)));
+                  (item.step === 3 && Boolean(selectedDoctor)) ||
+                  (item.step === 4 && canConfirm));
 
               return (
                 <button
@@ -413,17 +436,19 @@ export function BookAppointmentPage({
                 <span>Book Appointment</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono brand-text tabular-nums">
-                  {confirmedBooking ? 'Booking Confirmed' : `Step ${step} of 3`}
+                  {confirmedBooking ? 'Booking Confirmed & Paid' : `Step ${step} of 4`}
                 </span>
               </div>
               <h2 className="font-headline text-headline-md md:text-headline-lg text-light-on-surface leading-tight">
                 {confirmedBooking
-                  ? 'Appointment Confirmed — OPD Slip Ready'
+                  ? 'Appointment Confirmed — Paid OPD Slip Ready'
                   : step === 1
                   ? 'Choose a Medical Specialty'
                   : step === 2
                   ? `Select ${selectedSpecialty} Specialist`
-                  : 'Pick Date & 10-Minute Slot'}
+                  : step === 3
+                  ? 'Pick Date & 10-Minute Slot'
+                  : 'Complete Payment (UPI QR or Card)'}
               </h2>
             </div>
           </div>
@@ -1225,6 +1250,22 @@ export function BookAppointmentPage({
                   </div>
                 </div>
               )}
+
+              {/* STEP 4: KIOSK PAYMENT CHECKOUT (SCAN BY UPI OR CARD) */}
+              {step === 4 && selectedDoctor && activePatient && selectedSlot && (
+                <KioskPaymentStep
+                  amount={selectedDoctor.fee}
+                  doctor={selectedDoctor}
+                  patient={activePatient}
+                  dateLabel={selectedDayMeta.label}
+                  slotTime={selectedSlot.time}
+                  paymentMethod={paymentMethod}
+                  onChangePaymentMethod={setPaymentMethod}
+                  onPaymentSuccess={handlePaymentSuccess}
+                  onBackToSlots={() => setStep(3)}
+                  onNotify={onNotify}
+                />
+              )}
             </div>
 
             {/* RIGHT 4 COLS: LIVE BOOKING DETAILS SUMMARY SIDEBAR */}
@@ -1383,6 +1424,15 @@ export function BookAppointmentPage({
                       </span>
                     )}
                   </div>
+                  {selectedSlot && step !== 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setStep(3)}
+                      className="font-label text-label-sm brand-text hover:underline cursor-pointer shrink-0"
+                    >
+                      Edit
+                    </button>
+                  )}
                 </div>
 
                 {/* Fee Summary */}
@@ -1392,7 +1442,11 @@ export function BookAppointmentPage({
                       Consultation Fee
                     </span>
                     <span className="font-body text-[11px] text-light-on-surface-variant">
-                      {activePatient?.payer.type || 'Self-Pay'} · Pay at Kiosk / OPD
+                      {step === 4
+                        ? paymentMethod === 'upi'
+                          ? 'Selected: Scan by UPI QR'
+                          : 'Selected: Credit / Debit Card'
+                        : 'Pay via UPI QR or Card'}
                     </span>
                   </div>
                   <span className="font-mono text-headline-md brand-text tabular-nums">
@@ -1401,31 +1455,74 @@ export function BookAppointmentPage({
                 </div>
               </div>
 
-              {/* Confirm CTA */}
-              <button
-                type="button"
-                disabled={!canConfirm}
-                onClick={handleConfirmBooking}
-                className={`w-full py-4 px-5 rounded-xl font-label text-title-md transition-all flex items-center justify-center gap-2 ${
-                  canConfirm
-                    ? 'bg-cat-emerald text-white hover:opacity-95 shadow-sm cursor-pointer active:scale-[0.99]'
-                    : 'bg-light-surface-container text-light-on-surface-variant cursor-not-allowed'
-                }`}
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  check_circle
-                </span>
-                <span>Confirm Appointment</span>
-              </button>
+              {/* Confirm & Pay CTA (Steps 1–3) or Active Payment Notice (Step 4) */}
+              {step < 4 ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canConfirm}
+                    onClick={handleProceedToPayment}
+                    className={`w-full py-4 px-5 rounded-xl font-label text-title-md transition-all flex items-center justify-center gap-2 ${
+                      canConfirm
+                        ? 'bg-cat-emerald text-white hover:opacity-95 shadow-sm cursor-pointer active:scale-[0.99]'
+                        : 'bg-light-surface-container text-light-on-surface-variant cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                      payments
+                    </span>
+                    <span>
+                      {selectedDoctor ? `Confirm & Pay ₹${selectedDoctor.fee}` : 'Confirm & Pay'}
+                    </span>
+                  </button>
 
-              {!canConfirm && (
-                <p className="font-body text-label-sm text-center text-light-on-surface-variant -mt-2">
-                  {step === 1
-                    ? 'Tap a specialty card to continue'
-                    : step === 2
-                    ? 'Select a doctor to see 10-min slots'
-                    : 'Tap any open 10-minute slot to confirm'}
-                </p>
+                  {!canConfirm ? (
+                    <p className="font-body text-label-sm text-center text-light-on-surface-variant -mt-2">
+                      {step === 1
+                        ? 'Tap a specialty card to continue'
+                        : step === 2
+                        ? 'Select a doctor to see 10-min slots'
+                        : 'Tap any open 10-minute slot to proceed to payment'}
+                    </p>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 text-[11px] font-label text-light-on-surface-variant -mt-1.5">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="material-symbols-outlined text-label-lg brand-text" aria-hidden="true">
+                          qr_code_2
+                        </span>
+                        UPI QR
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="material-symbols-outlined text-label-lg brand-text" aria-hidden="true">
+                          credit_card
+                        </span>
+                        Debit / Credit Card
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  <div className="rounded-xl bg-cat-emerald-tint/65 border border-cat-emerald/30 px-3.5 py-2.5 flex items-center gap-2.5">
+                    <span className="material-symbols-outlined text-title-md text-cat-emerald shrink-0" aria-hidden="true">
+                      verified_user
+                    </span>
+                    <span className="font-label text-label-sm text-light-on-surface leading-snug">
+                      Complete {paymentMethod === 'upi' ? 'UPI QR' : 'Card'} payment to book your appointment.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(3)}
+                    className="w-full py-2.5 px-4 rounded-xl border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container font-label text-label-sm text-light-on-surface cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                      arrow_back
+                    </span>
+                    <span>Back to Date &amp; Slots</span>
+                  </button>
+                </div>
               )}
             </aside>
           </div>
@@ -1508,8 +1605,11 @@ export function BookAppointmentPage({
                         </span>
                       </div>
                     </div>
-                    <span className="font-mono text-title-lg brand-text px-3 py-1 rounded-lg bg-[var(--brand-tint)]">
-                      ₹{confirmedBooking.doctor.fee}
+                    <span className="font-mono text-title-lg text-cat-emerald px-3 py-1 rounded-lg bg-cat-emerald-tint inline-flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        check_circle
+                      </span>
+                      <span>PAID ₹{confirmedBooking.payment.amount}</span>
                     </span>
                   </div>
 
@@ -1551,6 +1651,22 @@ export function BookAppointmentPage({
                     </span>
                     <span className="font-mono text-title-md text-cat-emerald tabular-nums">
                       {confirmedBooking.appointment.timeSlot} – {confirmedBooking.slotEndTime} (10 min)
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-label text-label-sm text-light-on-surface-variant block">
+                      Payment Mode
+                    </span>
+                    <span className="font-label text-title-md text-light-on-surface">
+                      {confirmedBooking.payment.methodLabel}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="font-label text-label-sm text-light-on-surface-variant block">
+                      Transaction ID
+                    </span>
+                    <span className="font-mono text-title-md text-light-on-surface tabular-nums">
+                      {confirmedBooking.payment.transactionId}
                     </span>
                   </div>
                 </div>
@@ -1615,7 +1731,7 @@ export function BookAppointmentPage({
                 <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
                   home
                 </span>
-                <span>End Session / Home</span>
+                <span>Go to Home</span>
               </button>
             </div>
           </div>

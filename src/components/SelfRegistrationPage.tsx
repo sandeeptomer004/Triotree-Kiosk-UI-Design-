@@ -25,6 +25,7 @@ interface SelfRegistrationPageProps {
   language: LanguageCode;
   patients: PatientRecord[];
   onBackHome: () => void;
+  onLoginPatient?: (uhid: string) => void;
   onRegisterPatient: (patient: PatientRecord) => void;
   onContinueToService: (serviceId: ServiceId, patientUhid?: string) => void;
   onNotify: (message: string) => void;
@@ -104,6 +105,7 @@ export function SelfRegistrationPage({
   language,
   patients,
   onBackHome,
+  onLoginPatient,
   onRegisterPatient,
   onContinueToService,
   onNotify,
@@ -270,8 +272,9 @@ export function SelfRegistrationPage({
   // Step 2: Select an existing linked patient (zero duplicate!)
   const handleSelectExistingPatient = (patient: PatientRecord) => {
     setConfirmedPatient({ record: patient, isExisting: true });
+    onLoginPatient?.(patient.uhid);
     setStep(3);
-    onNotify(`Selected existing patient ${patient.name} (${patient.uhid})`);
+    onNotify(`Logged in as ${patient.name} (${patient.uhid})`);
   };
 
   // Step 2: Submit Express Short Form -> Step 3 Confirm & Consent
@@ -297,9 +300,48 @@ export function SelfRegistrationPage({
     }
     const newRecord = buildPatientRecordFromForm(form, patients.length);
     onRegisterPatient(newRecord);
+    onLoginPatient?.(newRecord.uhid);
     setConfirmedPatient({ record: newRecord, isExisting: false });
     setErrors({});
     onNotify(`UHID ${newRecord.uhid} generated for ${newRecord.name}`);
+  };
+
+  const handleStepBack = () => {
+    setErrors({});
+    setActiveKeyboardField(null);
+    if (confirmedPatient) {
+      if (confirmedPatient.isExisting) {
+        setConfirmedPatient(null);
+        setStep(2);
+        setMethod('hub');
+      } else {
+        onBackHome();
+      }
+      return;
+    }
+    if (step === 3) {
+      setStep(2);
+      setMethod(form.abhaScanned ? 'abha-scan' : form.preRegId ? 'pre-reg' : 'manual');
+      return;
+    }
+    if (step === 2 && method !== 'hub') {
+      setMethod('hub');
+      return;
+    }
+    if (step === 2) {
+      setStep(1);
+      setForm((prev) => ({ ...prev, otpSent: false, otpCode: '' }));
+      return;
+    }
+    if (showStep1QrScanner) {
+      setShowStep1QrScanner(false);
+      return;
+    }
+    if (form.otpSent) {
+      setForm((prev) => ({ ...prev, otpSent: false, otpCode: '' }));
+      return;
+    }
+    onBackHome();
   };
 
   const handleResetSession = () => {
@@ -396,20 +438,7 @@ export function SelfRegistrationPage({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                if (confirmedPatient) {
-                  onBackHome();
-                } else if (step === 3) {
-                  setStep(2);
-                  setMethod(form.abhaScanned ? 'hub' : 'manual');
-                } else if (step === 2 && method !== 'hub') {
-                  setMethod('hub');
-                } else if (step === 2) {
-                  setStep(1);
-                } else {
-                  onBackHome();
-                }
-              }}
+              onClick={handleStepBack}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-light-surface-container-lowest/15 hover:bg-light-surface-container-lowest/25 border border-light-on-primary/25 text-light-on-primary font-label text-label-sm cursor-pointer whitespace-nowrap"
             >
               <span className="material-symbols-outlined text-title-md" aria-hidden="true">
@@ -2167,7 +2196,7 @@ export function SelfRegistrationPage({
             </div>
 
             {/* Large Kiosk Next Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
               <button
                 type="button"
                 onClick={() =>
@@ -2204,6 +2233,20 @@ export function SelfRegistrationPage({
                   how_to_reg
                 </span>
                 <span>Self Check-In</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onLoginPatient?.(confirmedPatient.record.uhid);
+                  onBackHome();
+                }}
+                className="py-4 px-5 rounded-xl border-2 border-[var(--brand-primary)]/40 bg-[var(--brand-tint)]/55 hover:bg-[var(--brand-tint)] font-label text-title-md brand-text cursor-pointer inline-flex items-center justify-center gap-2"
+              >
+                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                  home
+                </span>
+                <span>Go to Home</span>
               </button>
             </div>
           </div>
