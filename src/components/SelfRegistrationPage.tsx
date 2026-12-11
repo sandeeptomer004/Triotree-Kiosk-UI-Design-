@@ -26,7 +26,7 @@ interface SelfRegistrationPageProps {
   patients: PatientRecord[];
   onBackHome: () => void;
   onRegisterPatient: (patient: PatientRecord) => void;
-  onContinueToService: (serviceId: ServiceId) => void;
+  onContinueToService: (serviceId: ServiceId, patientUhid?: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -970,11 +970,6 @@ export function SelfRegistrationPage({
                           : { ...prev, otpCode: '' }
                       );
                     }}
-                    onSubmit={form.otpSent ? handleVerifyOtp : handleSendOtp}
-                    submitLabel={form.otpSent ? 'Verify OTP' : 'Get OTP'}
-                    submitDisabled={
-                      form.otpSent ? form.otpCode.length < 6 : form.mobile.length < 10
-                    }
                   />
                 </div>
               </div>
@@ -2147,20 +2142,12 @@ export function SelfRegistrationPage({
                       +91 {confirmedPatient.record.phone}
                     </span>
                   </div>
-                  <div className="col-span-2">
+                  <div className="col-span-2 sm:col-span-3">
                     <span className="font-label text-label-sm text-light-on-surface-variant block">
                       Address
                     </span>
                     <span className="font-body text-body-md text-light-on-surface">
                       {confirmedPatient.record.address}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-label text-label-sm text-light-on-surface-variant block">
-                      Payer
-                    </span>
-                    <span className="font-label text-body-md brand-text">
-                      {confirmedPatient.record.payer.type}
                     </span>
                   </div>
                 </div>
@@ -2180,10 +2167,12 @@ export function SelfRegistrationPage({
             </div>
 
             {/* Large Kiosk Next Actions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => onContinueToService('book-appointment')}
+                onClick={() =>
+                  onContinueToService('book-appointment', confirmedPatient.record.uhid)
+                }
                 className="py-4 px-5 rounded-xl brand-bg text-white font-label text-title-md hover:opacity-95 cursor-pointer inline-flex items-center justify-center gap-2 shadow-sm"
               >
                 <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
@@ -2215,20 +2204,6 @@ export function SelfRegistrationPage({
                   how_to_reg
                 </span>
                 <span>Self Check-In</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  handleResetSession();
-                  onBackHome();
-                }}
-                className="py-4 px-5 rounded-xl border-2 border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container font-label text-title-md text-light-on-surface cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                  home
-                </span>
-                <span>End Session / Home</span>
               </button>
             </div>
           </div>

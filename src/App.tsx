@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AiHealthScanModal } from './components/AiHealthScanModal';
+import { BookAppointmentPage } from './components/BookAppointmentPage';
 import { HelpModal } from './components/HelpModal';
 import { SelfRegistrationPage } from './components/SelfRegistrationPage';
 import { ServiceModal } from './components/ServiceModal';
@@ -50,8 +51,9 @@ export default function App() {
   const [brandColor, setBrandColor] = useState<string>('#0D6E6E');
   const [liveTime, setLiveTime] = useState<string>(() => formatKioskTime(new Date()));
 
-  const [activePage, setActivePage] = useState<'home' | 'self-registration'>('home');
+  const [activePage, setActivePage] = useState<'home' | 'self-registration' | 'book-appointment'>('home');
   const [activeService, setActiveService] = useState<ServiceId | null>(null);
+  const [activePatientUhid, setActivePatientUhid] = useState<string | null>(null);
   const [preselectedDoctorId, setPreselectedDoctorId] = useState<string | null>(null);
   const [showAiScan, setShowAiScan] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -115,11 +117,20 @@ export default function App() {
 
   const t = TRANSLATIONS[language];
 
-  const handleSelectService = (id: ServiceId, doctorId?: string) => {
+  const handleSelectService = (id: ServiceId, doctorId?: string, patientUhid?: string) => {
     if (id === 'self-registration') {
       setActiveService(null);
       setPreselectedDoctorId(null);
       setActivePage('self-registration');
+      return;
+    }
+    if (id === 'book-appointment') {
+      setActiveService(null);
+      setPreselectedDoctorId(doctorId || null);
+      if (patientUhid) {
+        setActivePatientUhid(patientUhid);
+      }
+      setActivePage('book-appointment');
       return;
     }
     setActivePage('home');
@@ -327,13 +338,31 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Full-Width Split Shell or Dedicated Self Registration Page */}
+      {/* Main Full-Width Split Shell or Dedicated Kiosk Pages */}
       {activePage === 'self-registration' ? (
         <SelfRegistrationPage
           language={language}
           patients={patients}
           onBackHome={() => setActivePage('home')}
           onRegisterPatient={handleRegisterPatient}
+          onContinueToService={(serviceId, patientUhid) =>
+            handleSelectService(serviceId, undefined, patientUhid)
+          }
+          onNotify={showToast}
+        />
+      ) : activePage === 'book-appointment' ? (
+        <BookAppointmentPage
+          language={language}
+          patients={patients}
+          doctors={INITIAL_DOCTORS}
+          appointments={appointments}
+          initialPatientUhid={activePatientUhid}
+          preselectedDoctorId={preselectedDoctorId}
+          onBackHome={() => {
+            setPreselectedDoctorId(null);
+            setActivePage('home');
+          }}
+          onBookAppointment={handleBookAppointment}
           onContinueToService={(serviceId) => handleSelectService(serviceId)}
           onNotify={showToast}
         />
