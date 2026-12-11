@@ -145,7 +145,7 @@
   --brand-primary: #0D6E6E;
   --brand-dark: color-mix(in srgb, var(--brand-primary) 76%, #000000);
   --brand-darker: color-mix(in srgb, var(--brand-primary) 54%, #000000);
-  --brand-light: color-mix(in srgb, var(--brand-primary) 22%, #CCFBF1);
+  --brand-light: color-mix(in srgb, var(--brand-primary) 24%, #FFFFFF);
   --brand-tint: color-mix(in srgb, var(--brand-primary) 10%, #FFFFFF);
   --brand-tint-strong: color-mix(in srgb, var(--brand-primary) 18%, #FFFFFF);
   --brand-border: color-mix(in srgb, var(--brand-primary) 26%, #FFFFFF);

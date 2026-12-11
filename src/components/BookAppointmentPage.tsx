@@ -26,6 +26,7 @@ import {
   groupSlotsByPeriod,
 } from '../utils/appointment';
 import { KioskPaymentStep } from './KioskPaymentStep';
+import { KioskQuickLoginModal } from './KioskQuickLoginModal';
 import { ServiceIcon } from './ServiceIcons';
 
 interface BookAppointmentPageProps {
@@ -37,6 +38,9 @@ interface BookAppointmentPageProps {
   preselectedDoctorId?: string | null;
   onBackHome: () => void;
   onGoBack?: () => void;
+  onEndSession?: () => void;
+  onLoginPatient?: (uhid: string) => void;
+  onRegisterPatient?: (patient: PatientRecord) => void;
   onBookAppointment: (apt: AppointmentRecord, token: QueueToken) => void;
   onContinueToService: (serviceId: ServiceId) => void;
   onNotify: (message: string) => void;
@@ -58,6 +62,9 @@ export function BookAppointmentPage({
   preselectedDoctorId,
   onBackHome,
   onGoBack,
+  onEndSession,
+  onLoginPatient,
+  onRegisterPatient,
   onBookAppointment,
   onContinueToService,
   onNotify,
@@ -74,8 +81,10 @@ export function BookAppointmentPage({
   );
 
   const [selectedPatientUhid, setSelectedPatientUhid] = useState<string>(
-    () => initialPatientUhid || patients[0]?.uhid || ''
+    () => initialPatientUhid || ''
   );
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [pendingProceedToPayment, setPendingProceedToPayment] = useState(false);
   const [step, setStep] = useState<BookingStep>(() => (preselectedDoctor ? 3 : 1));
   const [viewMode, setViewMode] = useState<SpecialtyViewMode>('card');
   const [specialtySearch, setSpecialtySearch] = useState('');
@@ -103,12 +112,20 @@ export function BookAppointmentPage({
     payment: PaymentReceipt;
   } | null>(null);
 
+  // Sync with global header login / session end state
+  useEffect(() => {
+    setSelectedPatientUhid(initialPatientUhid || '');
+    if (!initialPatientUhid && step === 4) {
+      setStep(3);
+    }
+  }, [initialPatientUhid, step]);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [step, confirmedBooking]);
 
   const activePatient = useMemo(
-    () => patients.find((p) => p.uhid === selectedPatientUhid) ?? patients[0] ?? null,
+    () => (selectedPatientUhid ? patients.find((p) => p.uhid === selectedPatientUhid) ?? null : null),
     [patients, selectedPatientUhid]
   );
 
@@ -212,11 +229,34 @@ export function BookAppointmentPage({
   };
 
   const handleProceedToPayment = () => {
-    if (!activePatient || !selectedDoctor || !selectedSlot) {
+    if (!selectedDoctor || !selectedSlot) {
       onNotify('Please select specialty, doctor, and a 10-minute time slot.');
       return;
     }
+    if (!activePatient) {
+      setPendingProceedToPayment(true);
+      setShowLoginModal(true);
+      onNotify('Please log in with your mobile or ABHA QR to proceed to payment.');
+      return;
+    }
     setStep(4);
+  };
+
+  const handleQuickLoginComplete = (patient: PatientRecord, isNew?: boolean) => {
+    if (isNew) {
+      onRegisterPatient?.(patient);
+    }
+    setSelectedPatientUhid(patient.uhid);
+    onLoginPatient?.(patient.uhid);
+    setShowLoginModal(false);
+    if (pendingProceedToPayment && selectedDoctor && selectedSlot) {
+      setPendingProceedToPayment(false);
+      setStep(4);
+      onNotify(`Logged in as ${patient.name} — complete payment to confirm.`);
+    } else {
+      setPendingProceedToPayment(false);
+      onNotify(`Logged in as ${patient.name} (${patient.uhid})`);
+    }
   };
 
   const handlePaymentSuccess = (receipt: PaymentReceipt) => {
@@ -269,7 +309,8 @@ export function BookAppointmentPage({
   };
 
   const activeSpecialtyMeta = selectedSpecialty ? getSpecialtyMeta(selectedSpecialty) : null;
-  const canConfirm = Boolean(activePatient && selectedDoctor && selectedSlot);
+  const canProceedSlot = Boolean(selectedDoctor && selectedSlot);
+  const canJumpToPayment = Boolean(activePatient && selectedDoctor && selectedSlot);
   const periodsToRender: SlotPeriod[] =
     activePeriod === 'All' ? ['Morning', 'Afternoon', 'Evening'] : [activePeriod];
 
@@ -335,7 +376,7 @@ export function BookAppointmentPage({
                 (item.step === 1 ||
                   (item.step === 2 && Boolean(selectedSpecialty)) ||
                   (item.step === 3 && Boolean(selectedDoctor)) ||
-                  (item.step === 4 && canConfirm));
+                  (item.step === 4 && canJumpToPayment));
 
               return (
                 <button
@@ -411,7 +452,11 @@ export function BookAppointmentPage({
             type="button"
             onClick={() => {
               handleResetBooking();
-              onBackHome();
+              if (onEndSession) {
+                onEndSession();
+              } else {
+                onBackHome();
+              }
             }}
             className="w-full py-2.5 px-4 rounded-xl bg-light-error/90 hover:bg-light-error text-white font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
@@ -1287,11 +1332,30 @@ export function BookAppointmentPage({
                 </span>
               </div>
 
-              {/* Patient Selector */}
-              <div className="rounded-xl bg-light-surface-container-low border border-light-outline-variant p-3.5 flex flex-col gap-1.5">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Patient Profile
-                </span>
+              {/* Patient Profile / Guest Status Card */}
+              <div
+                className={`rounded-xl border p-3.5 flex flex-col gap-1.5 ${
+                  activePatient
+                    ? 'bg-light-surface-container-low border-light-outline-variant'
+                    : 'bg-cat-amber-tint/40 border-cat-amber/35'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Patient Profile
+                  </span>
+                  {activePatient ? (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-full bg-cat-emerald-tint text-cat-emerald">
+                      <span className="w-1.5 h-1.5 rounded-full bg-cat-emerald" aria-hidden="true" />
+                      LOGGED IN
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 rounded-full bg-white border border-cat-amber/35 text-cat-amber">
+                      GUEST MODE
+                    </span>
+                  )}
+                </div>
+
                 {activePatient ? (
                   <>
                     <div className="flex items-center justify-between gap-2">
@@ -1306,7 +1370,10 @@ export function BookAppointmentPage({
                       <select
                         aria-label="Switch Patient"
                         value={activePatient.uhid}
-                        onChange={(e) => setSelectedPatientUhid(e.target.value)}
+                        onChange={(e) => {
+                          setSelectedPatientUhid(e.target.value);
+                          onLoginPatient?.(e.target.value);
+                        }}
                         className="mt-1 px-2.5 py-1.5 rounded-lg border border-light-outline-variant bg-white font-label text-label-sm text-light-on-surface cursor-pointer"
                       >
                         {patients.map((p) => (
@@ -1318,9 +1385,29 @@ export function BookAppointmentPage({
                     )}
                   </>
                 ) : (
-                  <span className="font-body text-body-md text-light-on-surface-variant">
-                    Walk-in Patient
-                  </span>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-headline text-title-md text-light-on-surface">
+                        Browsing as Guest
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingProceedToPayment(false);
+                          setShowLoginModal(true);
+                        }}
+                        className="px-3 py-1 rounded-lg brand-bg text-white font-label text-[11px] hover:opacity-95 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                      >
+                        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                          login
+                        </span>
+                        <span>Login Now</span>
+                      </button>
+                    </div>
+                    <span className="font-body text-[11px] text-light-on-surface-variant leading-snug">
+                      Explore doctors &amp; pick any 10-min slot freely — login is only needed before payment.
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -1460,29 +1547,41 @@ export function BookAppointmentPage({
                 <>
                   <button
                     type="button"
-                    disabled={!canConfirm}
+                    disabled={!canProceedSlot}
                     onClick={handleProceedToPayment}
                     className={`w-full py-4 px-5 rounded-xl font-label text-title-md transition-all flex items-center justify-center gap-2 ${
-                      canConfirm
-                        ? 'bg-cat-emerald text-white hover:opacity-95 shadow-sm cursor-pointer active:scale-[0.99]'
+                      canProceedSlot
+                        ? activePatient
+                          ? 'bg-cat-emerald text-white hover:opacity-95 shadow-sm cursor-pointer active:scale-[0.99]'
+                          : 'brand-bg text-white hover:opacity-95 shadow-sm cursor-pointer active:scale-[0.99]'
                         : 'bg-light-surface-container text-light-on-surface-variant cursor-not-allowed'
                     }`}
                   >
                     <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                      payments
+                      {activePatient ? 'payments' : 'login'}
                     </span>
                     <span>
-                      {selectedDoctor ? `Confirm & Pay ₹${selectedDoctor.fee}` : 'Confirm & Pay'}
+                      {!activePatient && selectedDoctor
+                        ? `Login to Confirm & Pay ₹${selectedDoctor.fee}`
+                        : !activePatient
+                        ? 'Login to Confirm & Pay'
+                        : selectedDoctor
+                        ? `Confirm & Pay ₹${selectedDoctor.fee}`
+                        : 'Confirm & Pay'}
                     </span>
                   </button>
 
-                  {!canConfirm ? (
+                  {!canProceedSlot ? (
                     <p className="font-body text-label-sm text-center text-light-on-surface-variant -mt-2">
                       {step === 1
                         ? 'Tap a specialty card to continue'
                         : step === 2
                         ? 'Select a doctor to see 10-min slots'
-                        : 'Tap any open 10-minute slot to proceed to payment'}
+                        : 'Tap any open 10-minute slot to continue'}
+                    </p>
+                  ) : !activePatient ? (
+                    <p className="font-body text-[11px] text-center text-light-on-surface-variant -mt-1.5">
+                      Quick OTP or ABHA QR login — your selected slot stays saved.
                     </p>
                   ) : (
                     <div className="flex items-center justify-center gap-2 text-[11px] font-label text-light-on-surface-variant -mt-1.5">
@@ -1737,6 +1836,24 @@ export function BookAppointmentPage({
           </div>
         )}
       </main>
+
+      {/* Inline Kiosk Quick Login Modal (when guest proceeds to Confirm & Pay or taps Login Now) */}
+      {showLoginModal && (
+        <KioskQuickLoginModal
+          patients={patients}
+          contextLabel={
+            selectedDoctor && selectedSlot
+              ? `Login to confirm ${selectedDoctor.name} (${selectedSlot.time})`
+              : 'Login with Mobile OTP or ABHA QR'
+          }
+          onLoginSuccess={handleQuickLoginComplete}
+          onClose={() => {
+            setShowLoginModal(false);
+            setPendingProceedToPayment(false);
+          }}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

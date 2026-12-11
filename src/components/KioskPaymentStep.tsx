@@ -478,7 +478,7 @@ export function KioskPaymentStep({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
               {/* Left: POS Card Reader Selector */}
               <div className="md:col-span-7 flex flex-col gap-3.5">
-                <div className="rounded-2xl bg-gradient-to-br from-[#0F2C35] to-[#0D6E6E] text-white p-5 relative overflow-hidden shadow-sm">
+                <div className="rounded-2xl brand-sidebar text-white p-5 relative overflow-hidden shadow-sm">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-white/80">
                       KIOSK CARD READER · READY
@@ -815,7 +815,7 @@ function PaymentQrSvg({ value }: { value: string }) {
           rx="0.14"
         />
       ))}
-      <rect x="6" y="6" width="3" height="3" rx="0.5" fill="#0D6E6E" />
+      <rect x="6" y="6" width="3" height="3" rx="0.5" fill="var(--brand-primary)" />
       <text
         x="7.5"
         y="8.05"

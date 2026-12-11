@@ -20,6 +20,7 @@ interface ServiceModalProps {
   serviceId: ServiceId;
   language: LanguageCode;
   preselectedDoctorId: string | null;
+  activePatient?: PatientRecord | null;
   patients: PatientRecord[];
   doctors: Doctor[];
   appointments: AppointmentRecord[];
@@ -29,6 +30,7 @@ interface ServiceModalProps {
   pendingOrders: PendingOrderRecord[];
   queueTokens: QueueToken[];
   onClose: () => void;
+  onEndSession?: () => void;
   onSwitchService: (id: ServiceId, doctorId?: string) => void;
   onRegisterPatient: (patient: PatientRecord) => void;
   onBookAppointment: (apt: AppointmentRecord, token: QueueToken) => void;
@@ -55,6 +57,7 @@ export function ServiceModal({
   serviceId,
   language,
   preselectedDoctorId,
+  activePatient,
   patients,
   doctors,
   appointments,
@@ -64,6 +67,7 @@ export function ServiceModal({
   pendingOrders,
   queueTokens,
   onClose,
+  onEndSession,
   onSwitchService,
   onRegisterPatient,
   onBookAppointment,
@@ -82,7 +86,7 @@ export function ServiceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="service-modal-title"
@@ -104,7 +108,31 @@ export function ServiceModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {activePatient && (
+              <div className="hidden sm:inline-flex items-center gap-2 pl-2.5 pr-2 py-1 rounded-full bg-[var(--brand-tint)] border border-[var(--brand-primary)]/30">
+                <span className="w-2 h-2 rounded-full bg-cat-emerald" aria-hidden="true" />
+                <span className="font-headline text-label-sm text-light-on-surface max-w-[130px] truncate">
+                  {activePatient.name}
+                </span>
+                <span className="font-mono text-[11px] brand-text">
+                  {activePatient.uhid}
+                </span>
+                {onEndSession && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onEndSession();
+                    }}
+                    title="End session"
+                    className="ml-0.5 px-2 py-0.5 rounded-full bg-white/80 hover:bg-white text-[11px] font-label text-light-error cursor-pointer"
+                  >
+                    End
+                  </button>
+                )}
+              </div>
+            )}
             <button
               type="button"
               onClick={onClose}

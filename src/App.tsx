@@ -46,15 +46,30 @@ function loadStored<T>(key: string, fallback: T): T {
   return fallback;
 }
 
+const THEME_PRESETS = [
+  { name: 'TrioTree Teal', color: '#0D6E6E' },
+  { name: 'Royal Blue', color: '#1D4ED8' },
+  { name: 'Emerald Care', color: '#047857' },
+  { name: 'Royal Indigo', color: '#4F46E5' },
+  { name: 'Crimson Pulse', color: '#BE123C' },
+  { name: 'Deep Slate', color: '#1E293B' },
+] as const;
+
 export default function App() {
   const [language, setLanguage] = useState<LanguageCode>('en');
-  const [brandColor, setBrandColor] = useState<string>('#0D6E6E');
+  const [brandColor, setBrandColor] = useState<string>(() =>
+    loadStored('tt_kiosk_brand_color', '#0D6E6E')
+  );
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
   const [liveTime, setLiveTime] = useState<string>(() => formatKioskTime(new Date()));
 
   const [activePage, setActivePage] = useState<'home' | 'self-registration' | 'book-appointment'>('home');
   const [pageHistory, setPageHistory] = useState<Array<'home' | 'self-registration' | 'book-appointment'>>([]);
   const [activeService, setActiveService] = useState<ServiceId | null>(null);
-  const [activePatientUhid, setActivePatientUhid] = useState<string | null>(null);
+  const [activePatientUhid, setActivePatientUhid] = useState<string | null>(() =>
+    loadStored<string | null>('tt_kiosk_active_patient', null)
+  );
   const [preselectedDoctorId, setPreselectedDoctorId] = useState<string | null>(null);
   const [showAiScan, setShowAiScan] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -97,7 +112,33 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.style.setProperty('--brand-primary', brandColor);
+    document.documentElement.style.setProperty('--color-light-primary', brandColor);
+    document.documentElement.style.setProperty('--color-light-primary-container', brandColor);
+    try {
+      localStorage.setItem('tt_kiosk_brand_color', JSON.stringify(brandColor));
+    } catch {
+      // ignore storage errors
+    }
   }, [brandColor]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('tt_kiosk_active_patient', JSON.stringify(activePatientUhid));
+    } catch {
+      // ignore storage errors
+    }
+  }, [activePatientUhid]);
+
+  useEffect(() => {
+    if (!showThemeMenu) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(event.target as Node)) {
+        setShowThemeMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showThemeMenu]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -128,6 +169,19 @@ export default function App() {
     setPreselectedDoctorId(null);
     setPageHistory([]);
     setActivePage('home');
+  };
+
+  const activeLoggedInPatient = activePatientUhid
+    ? patients.find((p) => p.uhid === activePatientUhid) ?? null
+    : null;
+
+  const handleEndSession = () => {
+    setActivePatientUhid(null);
+    setActiveService(null);
+    setPreselectedDoctorId(null);
+    setPageHistory([]);
+    setActivePage('home');
+    showToast('Session ended — ready for next patient.');
   };
 
   const handleGoBack = () => {
@@ -332,43 +386,132 @@ export default function App() {
             </span>
           </div>
 
-          {/* Right: Active Logged-in Patient Pill + Language Selector + Help */}
+          {/* Right: Active Logged-in Patient Pill + Global Theme Switcher + Language + Help */}
           <div className="flex flex-wrap items-center gap-gutter-sm md:gap-gutter-md">
-            {activePatientUhid && (() => {
-              const loggedIn = patients.find((p) => p.uhid === activePatientUhid);
-              if (!loggedIn) return null;
-              return (
-                <div className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-[var(--brand-tint)] border border-[var(--brand-primary)]/30">
-                  <span className="w-6 h-6 rounded-full brand-bg text-white flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                      person
-                    </span>
+            {activeLoggedInPatient && (
+              <div
+                aria-label="Logged in patient"
+                className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-full bg-[var(--brand-tint)] border border-[var(--brand-primary)]/35 shadow-2xs"
+              >
+                <span className="w-6 h-6 rounded-full brand-bg text-white flex items-center justify-center shrink-0 relative">
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                    person
                   </span>
-                  <div className="flex items-center gap-1.5 text-label-sm">
-                    <span className="font-headline text-light-on-surface max-w-[120px] truncate">
-                      {loggedIn.name}
+                  <span
+                    className="w-2 h-2 rounded-full bg-cat-emerald border border-white absolute -bottom-0.5 -right-0.5"
+                    aria-hidden="true"
+                  />
+                </span>
+                <div className="flex items-center gap-1.5 text-label-sm">
+                  <span className="font-headline text-light-on-surface max-w-[130px] truncate">
+                    {activeLoggedInPatient.name}
+                  </span>
+                  <span className="hidden md:inline font-mono text-[11px] brand-text">
+                    {activeLoggedInPatient.uhid}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  title="End patient session"
+                  onClick={handleEndSession}
+                  className="ml-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/85 hover:bg-white text-[11px] font-label text-light-error border border-light-error/20 cursor-pointer"
+                  aria-label="End Session"
+                >
+                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                    logout
+                  </span>
+                  <span className="hidden sm:inline">End</span>
+                </button>
+              </div>
+            )}
+
+            {/* Global Color Theme Switcher */}
+            <div className="relative" ref={themeMenuRef}>
+              <button
+                type="button"
+                aria-label="Change Color Theme"
+                aria-expanded={showThemeMenu}
+                onClick={() => setShowThemeMenu((prev) => !prev)}
+                className="inline-flex items-center gap-2 px-gutter-md py-gutter-sm rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container cursor-pointer transition-colors"
+              >
+                <span
+                  className="w-4 h-4 rounded-full border border-black/15 shrink-0 shadow-2xs"
+                  style={{ backgroundColor: brandColor }}
+                  aria-hidden="true"
+                />
+                <span className="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">
+                  palette
+                </span>
+                <span className="hidden sm:inline">Theme</span>
+              </button>
+
+              {showThemeMenu && (
+                <div
+                  role="menu"
+                  aria-label="Select Kiosk Color Theme"
+                  className="absolute right-0 mt-2 w-80 rounded-2xl bg-light-surface-container-lowest border border-light-outline-variant shadow-xl p-4 z-50 flex flex-col gap-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-headline text-label-lg text-light-on-surface">
+                      Kiosk Color Theme
                     </span>
-                    <span className="hidden md:inline font-mono text-[11px] brand-text">
-                      {loggedIn.uhid}
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[var(--brand-tint)] brand-text uppercase">
+                      {brandColor}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    title="End patient session"
-                    onClick={() => {
-                      setActivePatientUhid(null);
-                      showToast('Patient session cleared.');
-                    }}
-                    className="w-6 h-6 rounded-full hover:bg-white/80 text-light-on-surface-variant hover:text-light-on-surface flex items-center justify-center cursor-pointer"
-                    aria-label="Logout patient"
-                  >
-                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                      close
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {THEME_PRESETS.map((preset) => {
+                      const isActive = brandColor.toLowerCase() === preset.color.toLowerCase();
+                      return (
+                        <button
+                          key={preset.color}
+                          type="button"
+                          onClick={() => {
+                            setBrandColor(preset.color);
+                            setShowThemeMenu(false);
+                            showToast(`Theme changed to ${preset.name}`);
+                          }}
+                          className={`px-2.5 py-2 rounded-xl border-2 text-left flex items-center gap-2 transition-all cursor-pointer ${
+                            isActive
+                              ? 'border-[var(--brand-primary)] bg-[var(--brand-tint)]/55'
+                              : 'border-light-outline-variant/80 bg-light-surface-container-low hover:border-[var(--brand-primary)]/50'
+                          }`}
+                        >
+                          <span
+                            className="w-5 h-5 rounded-full shrink-0 border border-black/10 flex items-center justify-center"
+                            style={{ backgroundColor: preset.color }}
+                          >
+                            {isActive && (
+                              <span className="material-symbols-outlined text-[12px] text-white" aria-hidden="true">
+                                check
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-label text-[11px] text-light-on-surface truncate">
+                            {preset.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label className="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Custom Color
                     </span>
-                  </button>
+                    <input
+                      type="color"
+                      aria-label="Pick Custom Theme Color"
+                      value={brandColor}
+                      onChange={(e) => setBrandColor(e.target.value)}
+                      className="w-9 h-7 rounded-md border border-light-outline-variant cursor-pointer bg-transparent"
+                    />
+                  </label>
                 </div>
-              );
-            })()}
+              )}
+            </div>
+
             <div className="relative">
               <select
                 aria-label="Select Kiosk Language"
@@ -422,6 +565,7 @@ export default function App() {
           language={language}
           patients={patients}
           onBackHome={navigateHome}
+          onEndSession={handleEndSession}
           onLoginPatient={(uhid) => setActivePatientUhid(uhid)}
           onRegisterPatient={handleRegisterPatient}
           onContinueToService={(serviceId, patientUhid) =>
@@ -439,6 +583,9 @@ export default function App() {
           preselectedDoctorId={preselectedDoctorId}
           onBackHome={navigateHome}
           onGoBack={handleGoBack}
+          onEndSession={handleEndSession}
+          onLoginPatient={(uhid) => setActivePatientUhid(uhid)}
+          onRegisterPatient={handleRegisterPatient}
           onBookAppointment={handleBookAppointment}
           onContinueToService={(serviceId) => handleSelectService(serviceId)}
           onNotify={showToast}
@@ -809,6 +956,7 @@ export default function App() {
           serviceId={activeService}
           language={language}
           preselectedDoctorId={preselectedDoctorId}
+          activePatient={activeLoggedInPatient}
           patients={patients}
           doctors={INITIAL_DOCTORS}
           appointments={appointments}
@@ -818,6 +966,7 @@ export default function App() {
           pendingOrders={pendingOrders}
           queueTokens={queueTokens}
           onClose={() => setActiveService(null)}
+          onEndSession={handleEndSession}
           onSwitchService={handleSelectService}
           onRegisterPatient={handleRegisterPatient}
           onBookAppointment={handleBookAppointment}

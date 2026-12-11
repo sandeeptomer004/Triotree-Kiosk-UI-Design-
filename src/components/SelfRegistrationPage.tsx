@@ -25,6 +25,7 @@ interface SelfRegistrationPageProps {
   language: LanguageCode;
   patients: PatientRecord[];
   onBackHome: () => void;
+  onEndSession?: () => void;
   onLoginPatient?: (uhid: string) => void;
   onRegisterPatient: (patient: PatientRecord) => void;
   onContinueToService: (serviceId: ServiceId, patientUhid?: string) => void;
@@ -105,6 +106,7 @@ export function SelfRegistrationPage({
   language,
   patients,
   onBackHome,
+  onEndSession,
   onLoginPatient,
   onRegisterPatient,
   onContinueToService,
@@ -552,7 +554,11 @@ export function SelfRegistrationPage({
             type="button"
             onClick={() => {
               handleResetSession();
-              onBackHome();
+              if (onEndSession) {
+                onEndSession();
+              } else {
+                onBackHome();
+              }
             }}
             className="w-full py-2.5 px-4 rounded-xl bg-light-error/90 hover:bg-light-error text-white font-label text-label-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
