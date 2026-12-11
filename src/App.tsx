@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AiHealthScanModal } from './components/AiHealthScanModal';
 import { HelpModal } from './components/HelpModal';
+import { SelfRegistrationPage } from './components/SelfRegistrationPage';
 import { ServiceModal } from './components/ServiceModal';
 import {
   AiScannerFaceIcon,
@@ -49,6 +50,7 @@ export default function App() {
   const [brandColor, setBrandColor] = useState<string>('#0D6E6E');
   const [liveTime, setLiveTime] = useState<string>(() => formatKioskTime(new Date()));
 
+  const [activePage, setActivePage] = useState<'home' | 'self-registration'>('home');
   const [activeService, setActiveService] = useState<ServiceId | null>(null);
   const [preselectedDoctorId, setPreselectedDoctorId] = useState<string | null>(null);
   const [showAiScan, setShowAiScan] = useState(false);
@@ -114,6 +116,13 @@ export default function App() {
   const t = TRANSLATIONS[language];
 
   const handleSelectService = (id: ServiceId, doctorId?: string) => {
+    if (id === 'self-registration') {
+      setActiveService(null);
+      setPreselectedDoctorId(null);
+      setActivePage('self-registration');
+      return;
+    }
+    setActivePage('home');
     setPreselectedDoctorId(doctorId || null);
     setActiveService(id);
   };
@@ -240,7 +249,15 @@ export default function App() {
         <div className="w-full flex flex-wrap items-center justify-between gap-gutter-md">
           {/* Left: Brand Mark + Divider + Tagline */}
           <div className="flex items-center gap-gutter-md">
-            <div className="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setActivePage('home');
+                setActiveService(null);
+              }}
+              aria-label="Return to TrioTree Kiosk Home"
+              className="flex items-center gap-gutter-sm text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded-lg"
+            >
               <div className="w-10 h-10 rounded-lg brand-logo-badge flex items-center justify-center">
                 <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
                   park
@@ -254,7 +271,7 @@ export default function App() {
                   KIOSK
                 </span>
               </div>
-            </div>
+            </button>
             <div className="hidden sm:block h-6 w-px bg-light-outline-variant" aria-hidden="true" />
             <span className="hidden sm:inline font-body text-title-md text-light-on-surface-variant">
               {t.tagline}
@@ -310,7 +327,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Full-Width Split Shell */}
+      {/* Main Full-Width Split Shell or Dedicated Self Registration Page */}
+      {activePage === 'self-registration' ? (
+        <SelfRegistrationPage
+          language={language}
+          existingPatientCount={patients.length}
+          onBackHome={() => setActivePage('home')}
+          onRegisterPatient={handleRegisterPatient}
+          onContinueToService={(serviceId) => handleSelectService(serviceId)}
+          onNotify={showToast}
+        />
+      ) : (
       <div className="flex-1 w-full flex flex-col lg:flex-row">
         {/* Left Modern Welcome Sidebar + Kiosk Showcase */}
         <aside className="brand-sidebar text-light-on-primary lg:w-80 xl:w-96 shrink-0 flex flex-col justify-between relative overflow-hidden lg:rounded-r-[36px] p-gutter-lg md:p-gutter-xl gap-gutter-md">
@@ -608,6 +635,7 @@ export default function App() {
           </section>
         </main>
       </div>
+      )}
 
       {/* Bottom Full-Width Trust Footer Bar */}
       <footer className="brand-footer text-light-on-primary w-full px-gutter-md md:px-gutter-xl py-gutter-md">
@@ -721,7 +749,7 @@ export default function App() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-gutter-xl right-gutter-lg z-[60] flex items-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-lg"
+          className="fixed top-20 right-gutter-lg z-[60] flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface shadow-lg"
         >
           <span className="material-symbols-outlined text-title-md" aria-hidden="true">
             check_circle
